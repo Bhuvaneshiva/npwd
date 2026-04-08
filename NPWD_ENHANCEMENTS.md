@@ -1,19 +1,33 @@
 # NPWD Enhancement Opportunities
 
-**Reference:** GKSPhone V2 (latest version as of February 28, 2026) — [gkshop.org](https://gkshop.org/)
+**References:**
+- GKSPhone V2 (latest: February 28, 2026) — [gkshop.org](https://gkshop.org/)
+- CodeM mPhone 2.0 — [codemstore.com/mphone](https://codemstore.com/mphone)
+- LB Phone — [docs.lbphone.com](https://docs.lbphone.com/phone/)
+- Quasar Smartphone PRO — [quasar-store.com](https://www.quasar-store.com/product/smartphone-pro)
+- nPhone by Nuvil — [nuvilstore.com/nphone](https://nuvilstore.com/nphone/)
 
-This document identifies possible enhancements for NPWD by comparing its current feature set against GKSPhone V2, the most feature-complete alternative FiveM phone resource currently available. Each enhancement is grounded in what GKSPhone V2 delivers and mapped against what NPWD currently provides.
+This document identifies possible enhancements for NPWD. Part A covers features drawn from a direct comparison with GKSPhone V2. Part B covers additional ideas sourced from the broader competitive landscape (CodeM, LB Phone, Quasar, nPhone) and the FiveM roleplay community — the features that would set NPWD apart from every other phone script, not just one.
 
 ---
 
 ## Table of Contents
 
+**Part A — GKSPhone V2 Parity**
 1. [New Apps to Introduce](#1-new-apps-to-introduce)
 2. [Enhancements to Existing Apps](#2-enhancements-to-existing-apps)
 3. [OS-Level & Phone Shell Improvements](#3-os-level--phone-shell-improvements)
 4. [Server-Side & Framework Improvements](#4-server-side--framework-improvements)
 5. [Developer Experience & Architecture](#5-developer-experience--architecture)
-6. [Summary Matrix](#6-summary-matrix)
+
+**Part B — Beyond GKSPhone: Competitive Differentiation**
+6. [Immersive Roleplay Mechanics (Unique to NPWD)](#6-immersive-roleplay-mechanics)
+7. [Phone OS Realism](#7-phone-os-realism)
+8. [Criminal & Law Enforcement RP Features](#8-criminal--law-enforcement-rp-features)
+9. [Social & Content Creation](#9-social--content-creation)
+10. [Developer Platform & Ecosystem](#10-developer-platform--ecosystem)
+11. [Accessibility & Quality of Life](#11-accessibility--quality-of-life)
+12. [Summary Matrix](#12-summary-matrix)
 
 ---
 
@@ -753,9 +767,688 @@ NPWD has no automated integration tests for server↔NUI flows. Introducing a li
 
 ---
 
-## 6. Summary Matrix
+---
 
-| Enhancement | Category | GKSPhone Parity | NPWD Issue Ref |
+# Part B — Beyond GKSPhone: Competitive Differentiation
+
+The features below are not in GKSPhone V2 but are present in competing scripts (CodeM mPhone 2.0, LB Phone, Quasar Smartphone PRO, nPhone) or are explicitly demanded by the FiveM roleplay community. Implementing even a subset would make NPWD the most complete free/open-source phone option on the market.
+
+---
+
+## 6. Immersive Roleplay Mechanics
+
+### 6.1 Unique / Stealable Phone Items
+
+**Inspired by:** LB Phone (unique phones with inventory metadata support)
+
+**What it is:** Each phone item in the player's inventory carries a unique UUID. All data (contacts, messages, photos, DarkChat accounts) is bound to that UUID rather than to the player's identifier. If a player is robbed and their phone item is taken, the thief can open that phone and see all of the victim's data.
+
+**Why it matters:** This is a transformational RP mechanic. Police investigations, criminal operations, and kidnapping scenarios all become richer when data lives on the device, not the player.
+
+**What to build:**
+- Add a `phone_id` (UUID) column to all data tables (`npwd_messages`, `npwd_contacts`, `npwd_photos`, etc.) alongside the existing `identifier` column.
+- On phone open, the server resolves which `phone_id` the player is currently holding (from inventory metadata via `ox_inventory` / `qb-inventory`).
+- Config flag: `general.uniquePhones` (boolean, defaults to `false` for backwards compatibility).
+- When `uniquePhones` is `false`, behavior is identical to today (data keyed to identifier).
+
+**Files affected:**
+- `apps/game/server/players/player.service.ts` — resolve `phone_id` from inventory
+- All `*.database.ts` files — add `phone_id` query variant
+- `import.sql` — add `phone_id` columns with indexes
+- `config.json` / `typings/config.ts`
+
+---
+
+### 6.2 Payphone / Phone Booth
+
+**Inspired by:** LB Phone (payphone add-on), CodeM community request, open NPWD config already has `PhoneBoothModel` placeholders in GKSPhone V1 docs
+
+**What it is:** Physical phone booth props scattered across the map that any player can interact with. Interacting opens a stripped-down phone UI (calls and messages only). Useful for players who don't own a phone item, or for dramatic RP scenarios (witness protection, fugitives).
+
+**What to build:**
+- Client-side `cl_payphone.lua` / `.ts` that scans nearby prop hashes from a config list and shows an interaction prompt.
+- Payphone UI: a minimal NUI overlay reusing the Dialer and Messages components, but loaded with a temporary burner number.
+- Each payphone use generates a session number that expires after the interaction ends.
+- `config.json` keys: `payphone.enabled`, `payphone.propHashes` (array), `payphone.sessionDurationSeconds`.
+
+**Files affected:**
+- `apps/game/client/` — new `cl_payphone.ts`
+- `apps/phone/src/` — payphone mode flag passed to Phone shell
+- `fxmanifest.lua` — register new client script
+
+---
+
+### 6.3 Call Speaker / Hands-Free Mode
+
+**Inspired by:** CodeM mPhone 2.0 ("built-in speaker system enabling nearby players to hear conversations — a technically complex feature in FiveM that is rarely implemented properly")
+
+**What it is:** When a player enables speaker mode during a call, nearby players (within a configurable radius) can hear the call audio through their game audio, not just through their NUI.
+
+**What to build:**
+- A "Speaker" toggle button in the active call UI (`CallControls.tsx`).
+- When enabled, the server notifies nearby clients to join the `pma-voice` channel for that call as passive listeners.
+- Passive listeners hear the call but cannot speak; they are removed from the channel when they move out of range or the call ends.
+- `config.json` key: `calls.speakerEnabled` (boolean), `calls.speakerRadius` (metres, default 3).
+
+**Files affected:**
+- `apps/phone/src/os/call/components/CallControls.tsx`
+- `apps/game/server/calls/calls.service.ts`
+- `apps/game/client/cl_calls.ts`
+
+---
+
+### 6.4 Message Forwarding & Reply Threading
+
+**Inspired by:** CodeM mPhone 2.0 ("supports replying and forwarding messages")
+
+**What it is:** Reply to a specific message with a quoted preview (WhatsApp-style threading). Forward a message from one conversation to another.
+
+**What to build:**
+- `replyTo` field added to the message payload (stores the ID and preview of the quoted message).
+- `MessageBubble.tsx` renders a quoted preview block above the reply text.
+- Long-press context menu in `MessageContextMenu.tsx` gains "Reply" and "Forward" options.
+- Forward flow: contact picker opens; message is re-sent to the chosen conversation with an attribution tag.
+
+**Files affected:**
+- `apps/phone/src/apps/messages/components/modal/MessageBubble.tsx`
+- `apps/phone/src/apps/messages/components/modal/MessageContextMenu.tsx`
+- `typings/messages.ts`
+- `apps/game/server/messages/messages.service.ts`
+
+---
+
+### 6.5 In-Message Money Transfer
+
+**Inspired by:** CodeM mPhone 2.0 ("send money directly within chats"), GKSPhone Bank App
+
+**What it is:** A "Send Money" button inside a message conversation. Tapping it opens a mini amount entry; the transfer is executed immediately using the framework's economy bridge, and a styled "money transfer" bubble appears in the chat.
+
+**What to build:**
+- New message content type `MONEY_TRANSFER` (alongside `IMAGE`, `TEXT`).
+- A transfer bubble in `MessageBubble.tsx` with sender, amount, and framework-bridge confirmation.
+- Server-side: validate sender balance before executing; rollback on failure.
+- `config.json` key: `messages.allowMoneyTransfer` (boolean), `messages.transferCommission`.
+
+**Files affected:**
+- `apps/phone/src/apps/messages/components/modal/MessageBubble.tsx`
+- `apps/phone/src/apps/messages/components/form/MessageInput.tsx`
+- `apps/game/server/messages/messages.service.ts`
+- `apps/game/server/bridge/` — per-framework money transfer
+
+---
+
+### 6.6 FastShare / AirShare (Proximity Content Drop)
+
+**Inspired by:** CodeM mPhone 2.0 ("FastShare system"), LB Phone ("AirShare")
+
+Covered partially in the GKSPhone section as "AirDrop." The distinction worth adding here: FastShare should support sharing **any content type** — a gallery photo, a note, a contact card, or a live location ping — not just files, and should work with a single tap via a floating share sheet rather than a dedicated app.
+
+**What to build:**
+- A universal share sheet component (bottom drawer) triggered by a share icon on any content item across all apps.
+- Nearby player list populated from a client-side proximity scan.
+- Delivery routed through the server to the target's NUI directly.
+
+---
+
+## 7. Phone OS Realism
+
+### 7.1 Dynamic Island / Status Bar Live Activities
+
+**Inspired by:** GKSPhone V2, nPhone, Quasar Smartphone PRO
+
+**What it is:** A pill-shaped cutout at the top of the phone (Apple Dynamic Island style) that shows live activity: active call timer, music now-playing pill, incoming notification preview, battery charging indicator.
+
+**What to build:**
+- A `DynamicIsland` React component rendered above the phone content area.
+- State machine with activity types: `CALL_ACTIVE`, `MUSIC_PLAYING`, `NOTIFICATION`, `CHARGING`.
+- Tap to expand the relevant app; collapse back to pill on tap-outside.
+- CSS animation for expand/collapse transitions.
+
+**Files affected:**
+- `apps/phone/src/Phone.tsx` — mount `DynamicIsland` above main content
+- New: `apps/phone/src/os/dynamic-island/`
+
+---
+
+### 7.2 Home Screen Widgets
+
+**Inspired by:** Quasar Smartphone PRO ("customizable widgets & home personalization")
+
+**What it is:** Configurable widgets on the home screen that display live data: clock, weather, unread message count, bank balance, battery level. Players can drag, resize, and remove widgets.
+
+**What to build:**
+- A widget registry in `apps/phone/src/os/widgets/` with a `WidgetBase` interface (`id`, `size: 1x1 | 2x1 | 2x2`, `Component`).
+- Built-in widgets: `ClockWidget`, `WeatherWidget`, `QuickDialWidget`, `BatteryWidget`, `UnreadWidget`.
+- Home screen edit mode (long press) reveals a widget picker and enables drag-to-reorder.
+- Widget layout persisted per player in `npwd_widget_layouts` table.
+
+**Files affected:**
+- `apps/phone/src/apps/home/components/Home.tsx`
+- New: `apps/phone/src/os/widgets/`
+- `import.sql` — `npwd_widget_layouts`
+
+---
+
+### 7.3 App Folders on Home Screen
+
+**Inspired by:** Quasar Smartphone PRO ("app folder organization system")
+
+**What it is:** Players can long-press an app icon and drag it onto another to create a folder, exactly like iOS/Android. Folder contents are persisted per player.
+
+**What to build:**
+- Drag-and-drop state in `Home.tsx` using `@dnd-kit/core` (already a React ecosystem standard).
+- `npwd_app_folders` table: `player_id`, `folder_name`, `app_ids` (JSON array), `position`.
+- Folder icon renders a grid of up to 4 miniature app icons.
+
+**Files affected:**
+- `apps/phone/src/apps/home/components/Home.tsx`
+- `import.sql`
+- `apps/game/server/` — new `appLayout` domain
+
+---
+
+### 7.4 Clock App (Alarms, Timers, World Clocks)
+
+**Inspired by:** nPhone ("effortlessly manage time zones, set personalized alarms, precise timers, countdowns"), LB Phone (Clock app)
+
+**What it is:** A full-featured Clock app: in-game alarms that fire a notification at a set in-game time, a countdown timer, a stopwatch, and world clock for players on international servers.
+
+**What to build:**
+- A `Clock` app in `apps/phone/src/apps/clock/` with tabs: World Clock, Alarm, Stopwatch, Timer.
+- Alarms stored in `npwd_alarms`; server checks on a tick and fires a NUI notification to the player.
+- Stopwatch and timer are purely client-side with no persistence needed.
+- In-game time integration: read the current FiveM game clock for "local" time display.
+
+**Files affected:**
+- `apps/phone/src/os/apps/config/apps.tsx`
+- New: `apps/phone/src/apps/clock/`
+- New: `apps/game/server/alarms/`
+
+---
+
+### 7.5 Weather App
+
+**Inspired by:** nPhone, LB Phone
+
+**What it is:** Displays current in-game weather (clear, rain, thunder, snow, etc.) and time-of-day. Optionally shows a real-world weather forecast using a public API for servers that want real weather mirroring.
+
+**What to build:**
+- Client-side: read `GetPrevWeatherTypeHashName` and `GetCloudHatTransition` natives.
+- Map native weather hash to a human-readable label and icon set.
+- Optional real-world forecast via a configurable API key (`weather.openWeatherApiKey` in `config.json`).
+
+**Files affected:**
+- `apps/phone/src/os/apps/config/apps.tsx`
+- New: `apps/phone/src/apps/weather/`
+- New: `apps/game/client/cl_weather.ts`
+
+---
+
+### 7.6 Calendar App
+
+**Inspired by:** Community demand; not present in any major FiveM phone script
+
+**What it is:** A monthly calendar where players and server admins can create events. Server admins can push city-wide events (e.g. "Police Auction — Saturday 8PM") visible to all players. Players can add personal reminders.
+
+**What to build:**
+- A `Calendar` app in `apps/phone/src/apps/calendar/` with month/week/day views.
+- `npwd_calendar_events`: `id`, `creator_id`, `title`, `description`, `start_time`, `end_time`, `is_public`.
+- Admin command `/caladdrevent` to create public city events.
+- Reminder notifications 15 minutes before a player-set event fires.
+
+---
+
+### 7.7 Phone Face ID / Biometric Unlock Animation
+
+**Inspired by:** nPhone ("Face ID/PIN settings"), Quasar Smartphone PRO ("PIN protection, account recovery")
+
+An extension of the PIN lock (already listed in Part A §3.6): add a Face ID animation that plays on phone open. The animation is purely cosmetic (a scan line effect over the camera cutout) but adds significant perceived realism.
+
+**What to build:**
+- CSS keyframe animation triggered on phone open when `security.enableBiometricAnimation` is `true`.
+- Falls back to PIN entry after the animation if the PIN is set.
+- Configurable bypass: hold Shift + phone key to skip biometric and go straight to PIN.
+
+---
+
+### 7.8 In-Game Notification Sound Customization Per App
+
+**Inspired by:** nPhone ("muting specific apps"), NPWD Settings already has ringtone/alert volume sliders
+
+**What it is:** Per-app notification sound selection in Settings. Each app can have a different notification tone (or be fully silenced). Applied at the NUI audio level.
+
+**What to build:**
+- Extend the `IPhoneSettings` type with a `perAppNotificationTone: Record<string, string>` field.
+- Settings UI: per-app row with a sound picker (reusing the existing ringtone picker component).
+- NUI audio layer plays the per-app tone when a notification for that app arrives.
+
+**Files affected:**
+- `apps/phone/src/apps/settings/components/SettingsApp.tsx`
+- `typings/settings.ts`
+- `apps/phone/src/os/new-notifications/`
+
+---
+
+## 8. Criminal & Law Enforcement RP Features
+
+### 8.1 Burner / Trap Phone Mode
+
+**Inspired by:** Cfx.re community (dedicated "Trap Phone V2" script); community demand for criminal RP immersion
+
+**What it is:** A separate phone item (`burner_phone`) that generates a random temporary number not linked to any player identity. No contacts, no history persisted beyond the current session. The phone "burns" (deletes all data) if the item is destroyed or if a configurable time-to-live expires.
+
+**What to build:**
+- New item type detected by `general.burnerPhoneItemName` in `config.json`.
+- When a burner phone is opened, the server generates a one-time number in a configured range (e.g. `999-XXX-XXXX`).
+- All messages/calls routed through a shadow identity; data purged on item drop/destroy or TTL expiry.
+- DarkChat locked; only Messages and Dialer are available on a burner.
+
+**Files affected:**
+- `apps/game/server/players/player.service.ts` — burner identity logic
+- `apps/phone/src/os/apps/hooks/useApps.tsx` — restrict apps in burner mode
+- `config.json` / `typings/config.ts`
+
+---
+
+### 8.2 Call Wiretap (Police Investigation Tool)
+
+**Inspired by:** Community demand from police RP servers; unique feature not offered by any major phone script
+
+**What it is:** Authorized players (configurable job + grade) can place a server-side wiretap on a specific phone number. While the tap is active, any calls made to/from that number emit the audio channel ID to the monitoring officer's client, who can listen in silently.
+
+**What to build:**
+- Admin/police command: `/wiretap [phonenumber] [duration_minutes]`. Stored in `npwd_wiretaps` table.
+- When a tapped number initiates or receives a call, the server additionally emits the voice channel to all active tappers.
+- `config.json` keys: `wiretap.authorizedJobs` (array), `wiretap.maxDurationMinutes`, `wiretap.logToDiscord`.
+- All wiretap activations logged to Discord webhook for server admin oversight.
+
+**Files affected:**
+- New: `apps/game/server/wiretap/`
+- `apps/game/server/calls/calls.service.ts`
+- `apps/game/server/bridge/` — voice channel join per framework
+
+---
+
+### 8.3 Message Evidence Extraction (Evidence Locker)
+
+**Inspired by:** Police RP investigation workflows; not present in any current script
+
+**What it is:** When police seize a phone item (unique phone mode), an authorized officer can open an "Evidence" view that exports a formatted PDF/text dump of all messages, call history, and contacts from that phone to a Discord channel or in-game MDT.
+
+**What to build:**
+- A hidden "Evidence Mode" entered via a command or keybind when an officer holds a seized phone item.
+- Server-side: query all data for the phone's UUID and format into a structured report.
+- Output options: POST to a Discord webhook (JSON embed) or append to `npwd_evidence_reports` table for MDT display.
+- `config.json` keys: `evidence.authorizedJobs`, `evidence.webhookUrl`.
+
+---
+
+### 8.4 Encrypted / Self-Destructing Messages
+
+**Inspired by:** Demand from serious criminal RP communities; partially analogous to DarkChat but for standard Messages
+
+**What it is:** A toggle on individual messages (or an entire conversation) to mark them as "encrypted". Encrypted messages auto-delete from both sender and receiver after a configurable read-timer (e.g. 60 seconds after being opened — Snapchat-style).
+
+**What to build:**
+- `is_encrypted` and `destruct_after_seconds` columns on `npwd_messages`.
+- After the recipient reads the message, a server-side timer fires and soft-deletes the message.
+- NUI displays a countdown timer on encrypted message bubbles.
+- `config.json` key: `messages.allowEncrypted` (boolean).
+
+**Files affected:**
+- `apps/phone/src/apps/messages/components/modal/MessageBubble.tsx`
+- `apps/game/server/messages/messages.service.ts`
+- `import.sql`
+
+---
+
+### 8.5 Number Spoofing / Caller ID Override
+
+**Inspired by:** Criminal RP demand; not in any open phone script
+
+**What it is:** A consumable item or server-side toggle that lets a player make a call appearing as a different number to the recipient. The server substitutes the caller number in the call payload. Detectable by authorized police tools (wiretap cross-reference).
+
+**What to build:**
+- `spoof_as` optional field in the `initiate call` event payload.
+- Server validates: the player must possess the configured spoof item (`spoofing.itemName`) or the call is rejected.
+- Recipient sees the spoofed number; call history on the recipient's side stores the spoofed number but the server log stores the real one.
+- `config.json` keys: `spoofing.enabled`, `spoofing.itemName`, `spoofing.logRealNumber`.
+
+---
+
+## 9. Social & Content Creation
+
+### 9.1 Real Mobile Companion App (iOS / Android)
+
+**Inspired by:** GKSPhone V2's most differentiating feature; no open-source phone script offers this
+
+**What it is:** A real iOS and Android companion app that connects to the FiveM server via a persistent WebSocket. Players can read and reply to messages, check their Twitter/SnapGram feed, and see missed calls while away from their PC.
+
+**What to build:**
+- A React Native (Expo) app in a new `apps/mobile/` workspace package.
+- Server-side WebSocket endpoint in `apps/api/` (Express + `ws`) that authenticates via a token the player generates in-game (`/phoneotp`).
+- Push to messages, new notifications, and call missed events forwarded over the WebSocket.
+- Read-only gallery and timeline browsing (no game-native interactions like calling out of game unless pma-voice supports it).
+
+**Files affected:**
+- New: `apps/mobile/` (React Native / Expo)
+- `apps/api/src/index.ts` — WebSocket upgrade + OTP auth
+- `pnpm-workspace.yaml`
+
+---
+
+### 9.2 Photo Filters & In-Phone Editing
+
+**Inspired by:** Real-world Instagram; not in any current FiveM phone script
+
+**What it is:** After taking a photo in the Camera app, a filter strip appears (grayscale, sepia, vivid, noir, etc.) and basic sliders (brightness, contrast, saturation) before saving to the gallery.
+
+**What to build:**
+- A `PhotoEditor` component in `apps/phone/src/apps/camera/` that uses CSS `filter` on a `<canvas>` element.
+- Filters defined as a list of CSS filter strings; applied live via `canvas.getContext('2d')`.
+- "Save" exports the filtered canvas to base64 and proceeds through the existing photo upload pipeline.
+
+**Files affected:**
+- `apps/phone/src/apps/camera/components/`
+
+---
+
+### 9.3 Story / Status System (24-Hour Expiring Posts)
+
+**Inspired by:** WhatsApp Status / Instagram Stories; not in any current phone script
+
+**What it is:** A lightweight status system where any player can post a photo or short text that expires after 24 in-game hours (or real-world hours, configurable). Other players see a status ring around a poster's contact avatar.
+
+**What to build:**
+- `npwd_statuses` table: `id`, `phone_number`, `content_type`, `content_url`, `text`, `expires_at`.
+- Status ring indicator on contact avatars in the Contacts app and the Messages list.
+- A Status tab in the Camera/Gallery app to post and view stories.
+
+---
+
+### 9.4 Voice Notes / Walkie-Talkie Messages
+
+**Inspired by:** Discord voice messages, WhatsApp voice messages; the Match app already has `RecordVoiceMessage.tsx`
+
+**What it is:** In-message voice recordings that play back inline. Push-to-record button in the message composer; recorded as a short audio blob, uploaded to the media host, stored as an audio message type.
+
+This is listed in Part A §2.1 for completeness, but deserves emphasis here because it is the single most-requested messaging enhancement across the CFX community and **zero** current open-source phone scripts implement it with full record/playback inline.
+
+---
+
+### 9.5 Reaction Emojis on Messages
+
+**Inspired by:** iMessage / Telegram reactions; not in any FiveM phone script
+
+**What it is:** Long-press a message to react with an emoji. Reactions are stored per-message and displayed as a floating pill below the bubble showing the emoji and a count.
+
+**What to build:**
+- `npwd_message_reactions` table: `message_id`, `phone_number`, `emoji` (single Unicode char), `created_at`.
+- Long-press context menu shows emoji picker (6 preset + custom).
+- `MessageBubble.tsx` renders reaction pills with count; tap to see who reacted.
+
+---
+
+### 9.6 Read Receipts & Typing Indicators
+
+**Inspired by:** Standard modern messaging UX; not in NPWD or GKSPhone
+
+**What it is:** "Delivered" / "Read" status ticks on sent messages. A "…" animated typing bubble when the other party is composing.
+
+**What to build:**
+- Server events: `npwd:messageRead(conversationId, messageId)` emitted when the recipient's Messages app renders the bubble on screen.
+- Typing: debounced `npwd:typingStart` / `npwd:typingStop` events emitted from `MessageInput.tsx`; forwarded to conversation participants.
+- `config.json` key: `messages.readReceipts` (boolean), `messages.typingIndicators` (boolean).
+
+---
+
+## 10. Developer Platform & Ecosystem
+
+### 10.1 Official Custom App Template (Scaffold CLI)
+
+**Inspired by:** Quasar Smartphone PRO ("developer app system with a custom app template"), CodeM ("easy app expansion")
+
+**What it is:** A CLI command (`pnpm create npwd-app`) that scaffolds a new external app with all boilerplate: NUI component, server controller, client events, Recoil atoms, and Module Federation config.
+
+**What to build:**
+- A `packages/create-npwd-app/` package using `prompts` + file templates.
+- Generates the complete directory structure for a minimal external app in seconds.
+- Includes a TypeScript-typed example that connects to the NPWD notification system.
+
+---
+
+### 10.2 NPWD Developer Dashboard (Web Admin Panel)
+
+**Inspired by:** Server admin needs across all phone scripts; no current phone script offers this
+
+**What it is:** A web-based admin panel (running in `apps/api/`) where server owners can:
+- View all registered phone numbers and their owners.
+- Moderate Twitter/SnapGram posts (delete, warn user).
+- View and manage wiretap orders.
+- Push server-wide announcements as system notifications.
+- Review Discord-webhook-mirrored evidence reports.
+
+**What to build:**
+- Extend `apps/api/src/` with an `/admin` Express router, JWT-gated.
+- Simple React SPA (can be a new `apps/admin/` Vite app in the monorepo).
+- Real-time player list via Server-Sent Events from the game server.
+
+---
+
+### 10.3 Lua Bridge / Export Compatibility Layer
+
+**Inspired by:** The majority of FiveM servers use Lua for their custom scripts, not TypeScript
+
+**What it is:** A `npwd_lua_bridge` companion resource (pure Lua) that exposes all NPWD server exports as named Lua functions and events, so server owners can integrate NPWD from Lua scripts without knowing TypeScript.
+
+```lua
+-- Example usage after bridge is loaded:
+exports['npwd_lua_bridge']:sendNotification(source, {
+  app = 'MESSAGES',
+  title = 'New Message',
+  body = 'You have a new message from police!',
+})
+```
+
+**Files affected:**
+- New: `examples/npwd_lua_bridge/` in the monorepo
+- Documentation update
+
+---
+
+### 10.4 Webhook / Zapier-Style Automation Triggers
+
+**Inspired by:** Enterprise app integrations; unique in the FiveM space
+
+**What it is:** Server operators can configure outbound HTTP webhooks triggered by NPWD events (new tweet, new marketplace listing, player called 911). This allows integration with external tools (Discord bots, web dashboards, Google Sheets via Zapier) without modifying NPWD code.
+
+**What to build:**
+- `config.json` key: `webhooks` — array of `{ event, url, secret }` objects.
+- A webhook dispatcher in `apps/game/server/lib/webhook-dispatcher.ts` that fires POST requests on configured events.
+- Signed with HMAC-SHA256 using the `secret` so receivers can verify authenticity.
+
+---
+
+### 10.5 Plugin / Hook System for Server-Side App Logic
+
+**Inspired by:** The `onMessage` intercept issue (#1052) generalized into a full plugin pattern
+
+**What it is:** A first-class server-side hook system where any resource can register middleware for NPWD events:
+
+```typescript
+exports.npwd.registerHook('beforeSendMessage', async (payload, next) => {
+  if (containsBannedWords(payload.message)) return; // cancel
+  await next(payload); // allow
+});
+```
+
+This is more powerful than the current single-export pattern and enables filter plugins, logging plugins, and moderation bots.
+
+**Files affected:**
+- New: `apps/game/server/lib/hook-system.ts`
+- Integrate hook dispatch points into all service methods
+
+---
+
+## 11. Accessibility & Quality of Life
+
+### 11.1 Text Size / Font Scaling
+
+Most phone scripts ignore accessibility. NPWD already has a "Zoom" slider (100%–70%) in Settings, but text remains fixed.
+
+**What to add:** Separate font-size scalar from the zoom setting. Use a CSS custom property (`--npwd-font-scale`) applied at the root; all `font-size` values use `em`/`rem` relative to it.
+
+---
+
+### 11.2 Colorblind / High Contrast Mode
+
+**What to add:** A toggle in Settings that switches to a high-contrast palette (WCAG AA compliant) and replaces all color-only indicators (notification dots, status badges) with shape + color combinations.
+
+---
+
+### 11.3 Haptic Feedback Simulation (Screen Flash on Notification)
+
+Real phones vibrate. FiveM can't vibrate the controller in all setups, but a very brief screen edge flash (semi-transparent white border) on notification arrival mimics the feeling of a buzz.
+
+**What to add:** A `NotificationFlash` component that mounts a `position: fixed` border overlay and fades out in 200 ms on each new notification.
+
+---
+
+### 11.4 Quick-Reply from Notification Banner
+
+**What it is:** When a message notification banner appears at the top of the phone (while in another app), the player can type a reply directly in the banner without leaving the current app.
+
+**What to build:**
+- Expand the notification alert (`NotificationAlert.tsx`) with a text input that shows on swipe-down of the banner.
+- Submits via the existing send-message server event with the conversation ID from the notification payload.
+
+**Files affected:**
+- `apps/phone/src/os/new-notifications/components/NotificationAlert.tsx`
+- `apps/phone/src/apps/messages/`
+
+---
+
+### 11.5 Scheduled Messages
+
+**What it is:** Players can schedule a message to be sent at a future in-game time. Useful for RP reminders, scheduled threats, automated business messages.
+
+**What to build:**
+- A "Send Later" option in `MessageInput.tsx`; opens a time picker.
+- `npwd_scheduled_messages` table: `id`, `conversation_id`, `sender_phone`, `message`, `send_at`.
+- Server tick (every 30 seconds) checks for due scheduled messages and delivers them.
+
+---
+
+### 11.6 Search Across All Apps
+
+**What it is:** A global search bar accessible from the home screen (swipe down, like iOS Spotlight) that searches contacts, messages, tweets, notes, marketplace listings, and gallery captions simultaneously.
+
+**What to build:**
+- A `GlobalSearch` overlay component in `apps/phone/src/os/`.
+- Each app registers a search adapter implementing `search(query: string): SearchResult[]`.
+- Results grouped by app type with icons; tapping a result deep-links into the relevant app.
+
+---
+
+### 11.7 Multiple Wallpaper Slots + Animated Wallpapers
+
+**Inspired by:** Community demand; NPWD has wallpaper support but only static images
+
+**What to add:**
+- Predefined animated wallpapers (CSS/Canvas-based, not video — for performance): particle rain, aurora, retro grid.
+- Multiple wallpaper "slots" for different times of day (day/night auto-switch based on in-game time).
+- `config.json` key: `ui.allowAnimatedWallpapers` (boolean, default off for performance).
+
+---
+
+## 12. Summary Matrix
+
+| Enhancement | Source | Category |
+|---|---|---|
+| **Part A — GKSPhone V2 Parity** | | |
+| Live Streaming App | GKSPhone V2 | New App |
+| Music Player App | GKSPhone V2 | New App |
+| SnapGram App | GKSPhone V2 | New App |
+| AI Assistant App | GKSPhone V2 | New App |
+| Bank App | GKSPhone V2 | New App |
+| GPS / Saved Locations App | GKSPhone V2 | New App |
+| SIM Card Management | GKSPhone V2 | New App |
+| News App | GKSPhone V2 | New App |
+| Email / Mail App | GKSPhone V2 | New App |
+| Mini Games (3 games) | GKSPhone V2 | New App |
+| Garage App | GKSPhone V2 | New App |
+| Stock Market / Crypto | GKSPhone V2 | New App |
+| Job Center App | GKSPhone V2 | New App |
+| Services / Dispatch App | GKSPhone V2 | New App |
+| MDT App | GKSPhone V2 | New App |
+| Taxi App | GKSPhone V2 | New App |
+| House App | GKSPhone V2 | New App |
+| Messages Rich Media | GKSPhone V2 | Existing App |
+| Group & Video Calls | GKSPhone V2 | Existing App |
+| Camera Video Recording | GKSPhone V2 | Existing App |
+| DarkChat Multi-Account | GKSPhone V2 | Existing App |
+| Twitter Polls / Audio / Video | GKSPhone V2 | Existing App |
+| Match Profile Images + Filters | GKSPhone V2 | Existing App |
+| Notes Image Attachments | GKSPhone V2 | Existing App |
+| Marketplace Car Seller | GKSPhone V2 | Existing App |
+| Dual Phone Design | GKSPhone V2 | OS Shell |
+| AirDrop / FastShare | GKSPhone V2 | OS Shell |
+| Signal Dead Zones | GKSPhone V2 | OS Shell |
+| Battery / Power Bank | GKSPhone V2 | OS Shell |
+| Online Status in Contacts | GKSPhone V2 | OS Shell |
+| Phone PIN Lock Screen | GKSPhone V2 | OS Shell |
+| Notification DND Mode | GKSPhone V2 | OS Shell |
+| In-Phone App Gallery | GKSPhone V2 | OS Shell |
+| Message Intercept Export (#1052) | NPWD Issue | Server |
+| Phone Reset Export (#985) | NPWD Issue | Server |
+| Spam Protection Upgrade | GKSPhone V2 | Server |
+| Anonymous Call Flag (#771) | NPWD Issue | Server |
+| On-Disk Image Upload (#1176) | NPWD Issue | Server |
+| Default Browser URL (#947) | NPWD Issue | Server |
+| Group Chat Participant Mgmt (#1120) | NPWD Issue | Server |
+| Typed Server Export SDK | Architecture | DX |
+| External App Registry Endpoint | Architecture | DX |
+| React 18 Migration | Architecture | DX |
+| Vite 5 Upgrade | Architecture | DX |
+| E2E Test Harness | Architecture | DX |
+| **Part B — Competitive Differentiation** | | |
+| Unique / Stealable Phone Items | LB Phone | Immersive RP |
+| Payphone / Phone Booth | LB Phone + Community | Immersive RP |
+| Call Speaker / Hands-Free Mode | CodeM mPhone 2.0 | Immersive RP |
+| Message Forwarding & Reply Threading | CodeM mPhone 2.0 | Immersive RP |
+| In-Message Money Transfer | CodeM mPhone 2.0 | Immersive RP |
+| Universal FastShare / AirShare | CodeM + LB Phone | Immersive RP |
+| Dynamic Island / Live Activities | nPhone + Quasar | OS Realism |
+| Home Screen Widgets | Quasar Smartphone PRO | OS Realism |
+| App Folders on Home Screen | Quasar Smartphone PRO | OS Realism |
+| Clock App (Alarms, Timers) | nPhone + LB Phone | OS Realism |
+| Weather App | nPhone + LB Phone | OS Realism |
+| Calendar App | Unique (no current script has it) | OS Realism |
+| Face ID / Biometric Animation | nPhone + Quasar | OS Realism |
+| Per-App Notification Sounds | nPhone | OS Realism |
+| Burner / Trap Phone Mode | CFX Community | Criminal RP |
+| Call Wiretap | Unique (no current script has it) | Criminal RP |
+| Message Evidence Extraction | Unique (no current script has it) | Criminal RP |
+| Encrypted / Self-Destructing Messages | Unique (no current script has it) | Criminal RP |
+| Number Spoofing / Caller ID Override | Unique (no current script has it) | Criminal RP |
+| Real Mobile Companion App | GKSPhone V2 (unique open-source) | Social |
+| Photo Filters & In-Phone Editing | Unique | Social |
+| Story / Status System (24h posts) | Unique (no current script has it) | Social |
+| Voice Notes (inline record/play) | Community demand | Social |
+| Reaction Emojis on Messages | Unique (no current script has it) | Social |
+| Read Receipts & Typing Indicators | Unique (no current script has it) | Social |
+| Scaffold CLI (`create-npwd-app`) | Quasar + CodeM | Dev Platform |
+| Web Admin Dashboard | Unique | Dev Platform |
+| Lua Bridge Companion Resource | Community demand | Dev Platform |
+| Webhook / Automation Triggers | Unique | Dev Platform |
+| Plugin / Hook System | Architecture | Dev Platform |
+| Text Size / Font Scaling | Accessibility | QoL |
+| Colorblind / High Contrast Mode | Accessibility | QoL |
+| Haptic Feedback Simulation | Unique | QoL |
+| Quick-Reply from Notification Banner | Standard UX | QoL |
+| Scheduled Messages | Unique | QoL |
+| Global Search (Spotlight-style) | Standard UX | QoL |
+| Animated Wallpapers + Day/Night Slots | Community demand | QoL |
 |---|---|---|---|
 | Live Streaming App | New App | Yes | — |
 | Music Player App | New App | Yes | — |
