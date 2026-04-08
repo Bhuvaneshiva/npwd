@@ -18,6 +18,7 @@ import {
 } from '@typings/messages';
 import PlayerService from '../players/player.service';
 import { emitNetTyped } from '../utils/miscUtils';
+import { normalizePhoneNumber } from '../misc/phoneUtils';
 
 class _MessagesService {
   private readonly messagesDB: _MessagesDB;
@@ -48,7 +49,8 @@ class _MessagesService {
   ) {
     const playerPhoneNumber = PlayerService.getPlayer(reqObj.source).getPhoneNumber();
     const conversation = reqObj.data;
-    const participants = conversation.participants;
+    // Normalize participant phone numbers to handle input without hyphens (issue #1104)
+    const participants = conversation.participants.map(normalizePhoneNumber);
 
     const conversationList = createGroupHashID(participants);
 

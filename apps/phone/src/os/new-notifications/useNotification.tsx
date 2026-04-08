@@ -38,6 +38,10 @@ export const useNotification = (): NotificationProps => {
       }: any) => {
         const app = getApp(appId);
 
+        // If the app is not yet registered (e.g. external app still loading),
+        // use the raw appId so the notification is not silently dropped (issue #1190)
+        const resolvedAppId = app ? app.id : appId;
+
         const curNotis = await snapshot.getPromise(allNotificationIds);
         const uniqID = `${notisId}:${uuid()}`;
 
@@ -47,7 +51,7 @@ export const useNotification = (): NotificationProps => {
         }
 
         set(notifications(uniqID), {
-          appId: app.id,
+          appId: resolvedAppId,
           content,
           path,
           onClick,
@@ -66,7 +70,7 @@ export const useNotification = (): NotificationProps => {
           ...curVal,
           {
             id: uniqID,
-            appId,
+            appId: resolvedAppId,
             path: path,
           },
         ]);
@@ -85,8 +89,8 @@ export const useNotification = (): NotificationProps => {
           onClick,
           secondaryTitle,
           path,
-          app,
-          autoHideDuration: 3000 || duration,
+          app: app ?? { id: resolvedAppId },
+          autoHideDuration: duration || 3000,
           disableWindowBlurListener: true,
         });
       },

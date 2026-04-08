@@ -34,11 +34,12 @@ const MessageInput = ({
   const { clean } = useWordFilter();
 
   const handleSubmit = async () => {
-    if (message.trim()) {
+    const trimmed = message.trim();
+    if (trimmed) {
       await sendMessage({
         conversationId: messageConversation.id,
         conversationList: activeMessageConversation.conversationList,
-        message: clean(message),
+        message: clean(trimmed),
         tgtPhoneNumber: messageConversation.participant,
       });
       setMessage('');
@@ -47,6 +48,9 @@ const MessageInput = ({
 
   const handleKeyPress = async (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Enter' && !event.shiftKey) {
+      // Prevent the newline from being inserted into the textarea before we
+      // clear the state — without this the next message starts with a blank
+      // line (issue #993)
       event.preventDefault();
       event.stopPropagation();
       await handleSubmit();

@@ -66,9 +66,11 @@ export async function webhookPhotoUpload(
       body: form,
     })
       .then(async (res) => {
-        // fuck discord, not my fault I am using any here
         const response: any = await res.json();
-        resolve(response.attachments[0].proxy_url);
+        // Use the permanent cdn.discordapp.com URL instead of the ephemeral
+        // media.discordapp.net proxy_url which causes "Failed to create your profile"
+        // errors when posting tweets with images (issue #952)
+        resolve(response.attachments[0].url);
       })
       .catch((err) => {
         reject(err);

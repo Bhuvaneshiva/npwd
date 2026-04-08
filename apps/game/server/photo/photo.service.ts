@@ -59,7 +59,7 @@ class _PhotoService {
 
           const filePath = `${path}/screenshot-${uuidv4()}.${config.images.imageEncoding}`;
 
-          const _data = Buffer.from(data.replace(`data:${type};base64`, ''), 'base64');
+          const _data = Buffer.from(data.replace(`data:${type};base64,`, ''), 'base64');
           fs.writeFileSync(filePath, _data);
 
           let body: string | FormData = new FormData();
