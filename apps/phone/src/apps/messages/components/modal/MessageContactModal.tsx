@@ -48,7 +48,7 @@ const MessageContactModal: React.FC<MessageContactModalProps> = ({
         <Autocomplete
           renderInput={(params) => <TextField {...params} label="Choose contact" />}
           getOptionLabel={(contact) => contact.display}
-          options={contacts}
+          options={contacts ?? []}
           onChange={(_, val) => setSelectContact(val)}
         />
       </div>

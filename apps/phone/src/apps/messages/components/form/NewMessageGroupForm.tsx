@@ -95,7 +95,7 @@ const NewMessageGroupForm = ({ phoneNumber }: { phoneNumber?: string }) => {
           PopperComponent={(props) => <Popper placement="bottom-start" {...props} />}
           multiple
           autoHighlight
-          options={contacts || []}
+          options={contacts ?? []}
           ListboxProps={{ style: { marginLeft: 10 } }}
           getOptionLabel={(contact) => contact.display || contact.number}
           onChange={onAutocompleteChange}

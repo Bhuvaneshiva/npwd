@@ -249,6 +249,18 @@ class _PlayerService {
   async handleUnloadPlayerEvent(src: number) {
     await this.clearPlayerData(src);
 
+    // Persist the phone number before removing from maps so frameworks that
+    // reset the phone number column during their own unload routine (e.g.
+    // ND Core) do not cause the number to become NULL on next load (issue #1141)
+    const player = this.getPlayer(src);
+    if (player) {
+      try {
+        await this.playerDB.savePhoneNumber(player.getIdentifier(), player.getPhoneNumber());
+      } catch (e) {
+        playerLogger.error(`Failed to persist phone number on unload for ${src}: ${e.message}`);
+      }
+    }
+
     this.deletePlayerFromMaps(src);
     emitNet(PhoneEvents.SET_PLAYER_LOADED, src, false);
     playerLogger.info(`Unloaded NPWD Player, source: (${src})`);

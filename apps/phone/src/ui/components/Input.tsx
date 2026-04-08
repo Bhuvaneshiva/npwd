@@ -22,6 +22,12 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>((props, re
     ref={ref}
     {...props}
     variant={props.variant ?? 'standard'}
+    onFocus={(e) => {
+      toggleKeys(false);
+      if (props.onFocus) {
+        props.onFocus(e);
+      }
+    }}
     onMouseUp={(e) => {
       toggleKeys(false);
       if (props.onMouseUp) {
@@ -41,6 +47,12 @@ export const InputBase: React.FC<InputBaseProps> = forwardRef((props, ref) => (
   <MUIInputBase
     ref={ref}
     {...props}
+    onFocus={(e) => {
+      toggleKeys(false);
+      if (props.onFocus) {
+        props.onFocus(e);
+      }
+    }}
     onMouseUp={(e) => {
       toggleKeys(false);
       if (props.onMouseUp) {
@@ -94,6 +106,14 @@ export const NPWDInput: React.FC<InputProps> = ({ size, variant, className, ...p
   return <input
 	  {...props}
 	  className={cn(classes({ size, variant, className }))}
+	  onFocus={(e) => {
+		  // Disable GTA controls when any input field receives focus so the
+		  // player cannot move/shoot while typing (issue #1016)
+		  toggleKeys(false);
+		  if (props.onFocus) {
+			  props.onFocus(e);
+		  }
+	  }}
 	  onMouseUp={(e) => {
 		  toggleKeys(false);
 		  if (props.onMouseUp) {
@@ -113,6 +133,12 @@ export const NPWDTextarea: React.FC<TextareaProps> = ({ size, variant, className
     return <textarea
         {...props}
         className={cn(classes({ size, variant, className }))}
+        onFocus={(e) => {
+            toggleKeys(false);
+            if (props.onFocus) {
+                props.onFocus(e);
+            }
+        }}
         onMouseUp={(e) => {
             toggleKeys(false);
             if (props.onMouseUp) {
@@ -135,6 +161,12 @@ export const NPWDSearchInput: React.FC<React.InputHTMLAttributes<HTMLInputElemen
 			<input
 				{...props}
 				className="w-full text-base dark:text-neutral-100 py-2 bg-transparent outline-none"
+				onFocus={(e) => {
+					toggleKeys(false);
+					if (props.onFocus) {
+						props.onFocus(e);
+					}
+				}}
 				onMouseUp={(e) => {
 					toggleKeys(false);
 					if (props.onMouseUp) {

@@ -44,7 +44,8 @@ export const filteredContacts = selector({
     const filterInputVal: string = get(filterInput);
     const contactsValue = get(contacts);
 
-    if (!filterInputVal) return contacts;
+    // Return the resolved array, not the atom reference (bug: was returning `contacts` atom)
+    if (!filterInputVal) return contactsValue;
 
     const regExp = new RegExp(filterInputVal, 'gi');
 

@@ -14,6 +14,7 @@ import { PromiseEventResp, PromiseRequest } from '../lib/PromiseNetEvents/promis
 import { emitNetTyped } from '../utils/miscUtils';
 import { mainLogger } from '../sv_logger';
 import { CallsRepo, _CallsRepo } from './calls.database';
+import { normalizePhoneNumber } from '../misc/phoneUtils';
 
 class CallsService {
   public callMap: Collection<string, ActiveCallRaw>;
@@ -52,19 +53,21 @@ class CallsService {
     // Create initial call data
     const transmittingPlayer = PlayerService.getPlayer(reqObj.source);
     const transmitterNumber = transmittingPlayer.getPhoneNumber();
+    // Normalize the receiver number to handle input without hyphens (issue #1104)
+    const normalizedReceiverNumber = normalizePhoneNumber(reqObj.data.receiverNumber);
     const receiverIdentifier = await PlayerService.getIdentifierFromPhoneNumber(
-      reqObj.data.receiverNumber,
+      normalizedReceiverNumber,
       true,
     );
 
     const startCallTimeUnix = Math.floor(new Date().getTime() / 1000);
     const callIdentifier = uuidv4();
 
-    // Used when the number is invalid or the player if offline.
+    // Used when the number is invalid or the player is offline.
     const tempSaveCallObj = {
       identifier: callIdentifier,
       transmitter: transmitterNumber,
-      receiver: reqObj.data.receiverNumber,
+      receiver: normalizedReceiverNumber,
       is_accepted: false,
       start: startCallTimeUnix.toString(),
       isAnonymous: reqObj.data.isAnonymous,
@@ -79,7 +82,7 @@ class CallsService {
         data: {
           transmitter: transmitterNumber,
           isTransmitter: true,
-          receiver: reqObj.data.receiverNumber,
+          receiver: normalizedReceiverNumber,
           isUnavailable: true,
           is_accepted: false,
           start: startCallTimeUnix.toString(),
@@ -101,7 +104,7 @@ class CallsService {
           is_accepted: false,
           transmitter: transmitterNumber,
           isTransmitter: true,
-          receiver: reqObj.data.receiverNumber,
+          receiver: normalizedReceiverNumber,
           isUnavailable: true,
           start: startCallTimeUnix.toString(),
           identifier: callIdentifier,
@@ -112,12 +115,11 @@ class CallsService {
     callLogger.debug(`Receiving Identifier: ${receiverIdentifier}`);
     callLogger.debug(`Receiving source: ${receivingPlayer.source} `);
 
-    // We call this here, so that w
     const callObj: ActiveCallRaw = {
       identifier: callIdentifier,
       transmitter: transmitterNumber,
       transmitterSource: transmittingPlayer.source,
-      receiver: reqObj.data.receiverNumber,
+      receiver: normalizedReceiverNumber,
       receiverSource: receivingPlayer.source,
       start: startCallTimeUnix.toString(),
       is_accepted: false,
@@ -137,13 +139,13 @@ class CallsService {
     }
 
     // At this point we return back to the client that the player contacted
-    // is technically available and therefore initialization process ic complete
+    // is technically available and therefore initialization process is complete
     resp({
       status: 'ok',
       data: {
         is_accepted: false,
         transmitter: transmitterNumber,
-        receiver: reqObj.data.receiverNumber,
+        receiver: normalizedReceiverNumber,
         isTransmitter: true,
         start: startCallTimeUnix.toString(),
         identifier: callIdentifier,

@@ -23,8 +23,25 @@ export const useNotificationListener = () => {
     const app = getApp(data.appId);
 
     if (!app) {
-      console.error(`Failed to create notification. The app with id ${data.appId} was not found!`);
-      console.error(`Make sure you pass the correct appId when creating a notification.`);
+      // External apps may still be loading when their first notification arrives.
+      // Fall back to using the raw appId so the notification is still queued
+      // rather than silently dropped (issue #1190).
+      console.warn(
+        `App with id "${data.appId}" was not found in app registry. ` +
+        `Notification will be enqueued using the raw appId. ` +
+        `If this persists, ensure the external app is started before NPWD.`,
+      );
+
+      enqueueNotification({
+        appId: data.appId,
+        content: data.content,
+        secondaryTitle: data.secondaryTitle,
+        duration: data.duration,
+        keepOpen: data.keepOpen,
+        path: data.path,
+        notisId: data.notisId,
+        onClick: null,
+      });
       return;
     }
 

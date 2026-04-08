@@ -9,7 +9,11 @@ export const Navigation: React.FC = () => {
   const { closePhone } = usePhone();
 
   const handleGoBackInHistory = () => {
-    history.goBack();
+    // Only navigate back when not on the home screen to prevent broken
+    // history state that permanently disables the back button (issue #1175)
+    if (!isExact) {
+      history.goBack();
+    }
   };
 
   const handleGoToMenu = () => {
@@ -26,7 +30,12 @@ export const Navigation: React.FC = () => {
         <button onClick={closePhone}>
           <Circle className="text-neutral-400 hover:dark:text-neutral-100 h-6 w-6 hover:text-neutral-900 " />
         </button>
-        <button onClick={handleGoBackInHistory}>
+        <button
+          onClick={handleGoBackInHistory}
+          disabled={isExact}
+          style={{ opacity: isExact ? 0.3 : 1 }}
+          aria-label="Go back"
+        >
           <ChevronLeft className="text-neutral-400 hover:dark:text-neutral-100 hover:text-neutral-900 h-6 w-6" />
         </button>
       </div>

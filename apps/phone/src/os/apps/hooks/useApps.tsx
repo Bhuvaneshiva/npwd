@@ -14,8 +14,11 @@ export const useApps = () => {
   const theme = useTheme();
   const curIconSet = useSettingsValue().iconSet.value as IconSetObject;
   const externalApps = useRecoilValue(phoneState.extApps);
+  const resourceConfig = useRecoilValue(phoneState.resourceConfig);
 
   const apps: IApp[] = useMemo(() => {
+    const disabledApps: string[] = resourceConfig?.disabledApps ?? [];
+
     return APPS.map((app) => {
       const SvgIcon = React.lazy<SvgIconComponent>(() =>
         import(`../icons/${curIconSet.name}/svg/${app.id}.tsx`).catch(
@@ -31,6 +34,9 @@ export const useApps = () => {
       const NotificationIcon = createLazyAppIcon(SvgIcon);
       const Icon = createLazyAppIcon(AppIcon);
 
+      // An app is disabled either via its static config flag or via the disabledApps config list
+      const isDisabled = app.disable || disabledApps.includes(app.id);
+
       if (curIconSet.custom) {
         return {
           ...app,
@@ -41,7 +47,7 @@ export const useApps = () => {
             <NotificationIcon htmlColor={theme.palette.text.primary} fontSize="small" />
           ),
           icon: <Icon />,
-          isDisabled: app.disable,
+          isDisabled,
         };
       }
 
@@ -50,10 +56,10 @@ export const useApps = () => {
         notification: icons.find((i) => i.key === app.id),
         NotificationIcon,
         notificationIcon: <NotificationIcon htmlColor={app.color} fontSize="small" />,
-        isDisabled: app.disable,
+        isDisabled,
       };
     });
-  }, [icons, curIconSet, theme]);
+  }, [icons, curIconSet, theme, resourceConfig]);
 
   const allApps = useMemo(
     () => [...apps, ...externalApps.filter((app) => app)],
@@ -66,7 +72,6 @@ export const useApps = () => {
     [allApps],
   );
 
-  //const filteredApps = apps.filter((app) => !ResourceConfig?.disabledApps.includes(app.id));
   return { apps, getApp };
 };
 
